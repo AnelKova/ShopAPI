@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -126,7 +126,7 @@ namespace ShopAPI.Controllers
             var tokenDescriptor = new SecurityTokenDescriptor
             {
                 Subject = identity,
-                Expires = DateTime.Now.AddSeconds(10),
+                Expires = DateTime.Now.AddMinutes(60),
                 SigningCredentials = credentials
             };
             var token= jwtTokenHandler.CreateToken(tokenDescriptor);
@@ -192,6 +192,7 @@ namespace ShopAPI.Controllers
             var newAccessToken = CreateJwt(user);
             var newRefreshToken = CreateRefreshToken();
             user.RefreshToken=newRefreshToken;
+            user.RefreshTokenExpiryTime = DateTime.Now.AddDays(5);
             await _itemContext.SaveChangesAsync();
             return Ok(new TokenApiDTO()
             {
