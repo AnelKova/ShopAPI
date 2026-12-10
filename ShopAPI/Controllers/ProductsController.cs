@@ -1,12 +1,11 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
-using System.Linq.Expressions;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using NuGet.DependencyResolver;
 using ShopAPI.Context;
 using ShopAPI.Models;
 
@@ -16,6 +15,9 @@ namespace ShopAPI.Controllers
     [ApiController]
     public class ProductsController : ControllerBase
     {
+        private const string ImageFolder = "Images";
+        private const string ImageFileName = "image.png";
+
         private readonly ItemContext _context;
         private readonly IWebHostEnvironment _environment;
 
@@ -29,26 +31,38 @@ namespace ShopAPI.Controllers
         [HttpGet]
         public async Task<ActionResult<IEnumerable<Product>>> GetProducts()
         {
-            var productList= await _context.Products.ToListAsync();
-            if(productList !=null && productList.Count > 0) {
-                productList.ForEach(item =>
-                {
-                      item.ImgPath = GetImageByProduct(item.Code);
-                });
-            }
-            return await _context.Products.ToListAsync();
+            // One query. The old code ran the same query twice and returned
+            // the second list, so ImgPath was never sent to the client.
+            var productList = await _context.Products.AsNoTracking().ToListAsync();
 
+            foreach (var item in productList)
+            {
+                // Keep the image stored in the database when there is no uploaded file.
+                var localImage = GetImageByProduct(item.Code);
+                if (!string.IsNullOrEmpty(localImage))
+                {
+                    item.ImgPath = localImage;
+                }
+            }
+
+            return productList;
         }
 
         // GET: api/Products/5
         [HttpGet("{id:int}")]
         public async Task<ActionResult<Product>> GetProduct(int id)
         {
-            var product = await _context.Products.FindAsync(id);
+            var product = await _context.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
 
             if (product == null)
             {
                 return NotFound();
+            }
+
+            var localImage = GetImageByProduct(product.Code);
+            if (!string.IsNullOrEmpty(localImage))
+            {
+                product.ImgPath = localImage;
             }
 
             return product;
@@ -76,10 +90,8 @@ namespace ShopAPI.Controllers
                 {
                     return NotFound();
                 }
-                else
-                {
-                    throw;
-                }
+
+                throw;
             }
 
             return NoContent();
@@ -116,63 +128,68 @@ namespace ShopAPI.Controllers
         {
             return _context.Products.Any(e => e.Id == id);
         }
+
+        // POST: api/Products/Uploadimage
         [HttpPost("Uploadimage")]
-        public async Task<ActionResult> UploadImage()
+        public async Task<IActionResult> UploadImage()
         {
-            bool Results = false;
+            bool results = false;
+
             try
             {
-                var _uploadedFiles = Request.Form.Files;
-                foreach (IFormFile source in _uploadedFiles)
-                {
-                    string Filename = source.FileName;
-                    string FilePath = GetFilePath(Filename);
+                var uploadedFiles = Request.Form.Files;
 
-                    if (!System.IO.Directory.Exists(FilePath))
+                foreach (IFormFile source in uploadedFiles)
+                {
+                    string fileName = source.FileName;
+                    string folderPath = GetImageFolderPath(fileName);
+                    Directory.CreateDirectory(folderPath);
+
+                    string imagePath = Path.Combine(folderPath, ImageFileName);
+                    if (System.IO.File.Exists(imagePath))
                     {
-                        System.IO.Directory.CreateDirectory(FilePath);
+                        System.IO.File.Delete(imagePath);
                     }
-                    string imagepath = FilePath + "\\image.png";
-                    if (!System.IO.File.Exists(imagepath))
-                    {
-                        System.IO.File.Delete(imagepath);
-                    }
-                    using (FileStream stream = System.IO.File.Create(imagepath))
+
+                    using (FileStream stream = System.IO.File.Create(imagePath))
                     {
                         await source.CopyToAsync(stream);
-                        Results = true;
+                        results = true;
                     }
                 }
             }
             catch (Exception ex)
             {
+                return StatusCode(500, ex.Message);
+            }
 
+            return Ok(results);
+        }
 
-            }
-            return Ok(Results);
-        }
+        // The folder must match the folder served by UseStaticFiles("/Resources").
         [NonAction]
-        private string GetFilePath(string ProductCode)
+        private string GetImageFolderPath(string productCode)
         {
-            return _environment.WebRootPath + "\\Resources\\Images\\" + ProductCode;
+            return Path.Combine(_environment.ContentRootPath, "Resources", ImageFolder, productCode);
         }
+
+        // Return a full URL built from the current request. Empty string when
+        // the product has no uploaded image, so the client can show a placeholder.
         [NonAction]
-        private string GetImageByProduct(string productcode)
+        private string GetImageByProduct(string productCode)
         {
-            string ImageUrl = string.Empty;
-            string HostUrl = "https://localhost:7242/api/Images";
-            string filepath = GetFilePath(productcode);
-            string ImagePath = filepath + "\\image.png";
-            if (!System.IO.File.Exists(ImagePath))
+            if (string.IsNullOrWhiteSpace(productCode))
             {
-                ImageUrl = HostUrl;
+                return string.Empty;
             }
-            else
+
+            string imagePath = Path.Combine(GetImageFolderPath(productCode), ImageFileName);
+            if (!System.IO.File.Exists(imagePath))
             {
-                ImageUrl = HostUrl + "/Resources/Images/" + productcode + "/image.png";
+                return string.Empty;
             }
-            return ImageUrl;
+
+            return $"{Request.Scheme}://{Request.Host}/Resources/{ImageFolder}/{productCode}/{ImageFileName}";
         }
     }
-    }
-
+}
