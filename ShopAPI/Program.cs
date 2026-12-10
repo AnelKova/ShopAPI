@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using ShopAPI.Context;
+using ShopAPI.Data;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -82,5 +83,13 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+// Create the database when it is missing and add the OLX products on first run.
+using (var scope = app.Services.CreateScope())
+{
+    var context = scope.ServiceProvider.GetRequiredService<ItemContext>();
+    context.Database.Migrate();
+    ProductSeeder.SeedProducts(context);
+}
 
 app.Run();
