@@ -18,17 +18,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install ImageMagick
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends imagemagick
+
       - name: Download and convert the images
         run: |
           set -euo pipefail
+          if command -v magick >/dev/null; then conv=magick; else conv=convert; fi
           while IFS='|' read -r code url; do
             [ -z "$code" ] && continue
             dir="ShopAPI/Resources/Images/$code"
             mkdir -p "$dir"
             curl -fsSL --retry 3 "$url" -o /tmp/source.jpg
-            convert /tmp/source.jpg -resize '1600x1600>' -strip PNG8:"$dir/image.png"
+            "$conv" /tmp/source.jpg -resize '1600x1600>' -strip PNG8:"$dir/image.png"
             echo "$code $(stat -c%s "$dir/image.png") bytes"
-          done <<'LIST' 
+          done <<'LIST'
           OLX-70455049|https://d4n0y8dshd77z.cloudfront.net/listings/70455049/lg/img-1756457691-3964edaf4fc0.jpg
           OLX-77271139|https://d4n0y8dshd77z.cloudfront.net/listings/77271139/lg/img-1781188708-5536f17ff73b.jpg
           OLX-78838864|https://d4n0y8dshd77z.cloudfront.net/listings/78838864/lg/img-1786800993-4853caa9f81c.jpg
