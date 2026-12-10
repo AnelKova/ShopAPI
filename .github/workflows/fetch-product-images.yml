@@ -1,0 +1,65 @@
+name: Fetch product images
+
+# Downloads the 21 shop photos one time and commits them to
+# ShopAPI/Resources/Images/<Code>/image.png, so the API serves them itself
+# and the shop no longer loads images from the OLX servers.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/fetch-product-images.yml
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download and convert the images
+        run: |
+          set -euo pipefail
+          while IFS='|' read -r code url; do
+            [ -z "$code" ] && continue
+            dir="ShopAPI/Resources/Images/$code"
+            mkdir -p "$dir"
+            curl -fsSL --retry 3 "$url" -o /tmp/source.jpg
+            convert /tmp/source.jpg -resize '1600x1600>' -strip PNG8:"$dir/image.png"
+            echo "$code $(stat -c%s "$dir/image.png") bytes"
+          done <<'LIST' 
+          OLX-70455049|https://d4n0y8dshd77z.cloudfront.net/listings/70455049/lg/img-1756457691-3964edaf4fc0.jpg
+          OLX-77271139|https://d4n0y8dshd77z.cloudfront.net/listings/77271139/lg/img-1781188708-5536f17ff73b.jpg
+          OLX-78838864|https://d4n0y8dshd77z.cloudfront.net/listings/78838864/lg/img-1786800993-4853caa9f81c.jpg
+          OLX-80138081|https://d4n0y8dshd77z.cloudfront.net/listings/80138081/lg/img-1791360859-f2bf91a0a0e5.jpg
+          OLX-80904940|https://d4n0y8dshd77z.cloudfront.net/listings/80904940/lg/img-1793809086-6bd9ec78f452.jpg
+          OLX-81331820|https://d4n0y8dshd77z.cloudfront.net/listings/81331820/lg/img-1795184730-ee1e19e06e04.jpg
+          OLX-80426358|https://d4n0y8dshd77z.cloudfront.net/listings/80426358/lg/img-1792227556-474731fa5498.jpg
+          OLX-80426451|https://d4n0y8dshd77z.cloudfront.net/listings/80426451/lg/img-1792227769-741704ea9dc1.jpg
+          OLX-80427026|https://d4n0y8dshd77z.cloudfront.net/listings/80427026/lg/img-1792228418-1805ce1cb584.jpg
+          OLX-73430536|https://d4n0y8dshd77z.cloudfront.net/listings/73430536/lg/img-1767721052-9348c1664fbb.jpg
+          OLX-75995569|https://d4n0y8dshd77z.cloudfront.net/listings/75995569/lg/img-1776788095-8e7db742aa0e.jpg
+          OLX-71238182|https://d4n0y8dshd77z.cloudfront.net/listings/71238182/lg/img-1759306649-c22a9c7c7790.jpg
+          OLX-80776310|https://d4n0y8dshd77z.cloudfront.net/listings/80776310/lg/img-1793437759-fbd45a18075d.jpg
+          OLX-80776081|https://d4n0y8dshd77z.cloudfront.net/listings/80776081/lg/img-1793437184-efe8c15241c3.jpg
+          OLX-80775970|https://d4n0y8dshd77z.cloudfront.net/listings/80775970/lg/img-1793436697-368ac8dbf39f.jpg
+          OLX-80776022|https://d4n0y8dshd77z.cloudfront.net/listings/80776022/lg/img-1793436953-489758898d78.jpg
+          OLX-80775867|https://d4n0y8dshd77z.cloudfront.net/listings/80775867/lg/img-1793436195-5f911a1e4952.jpg
+          OLX-80775803|https://d4n0y8dshd77z.cloudfront.net/listings/80775803/lg/img-1793435882-57feb7f16f41.jpg
+          OLX-80775684|https://d4n0y8dshd77z.cloudfront.net/listings/80775684/lg/img-1793435435-a9206404d1f3.jpg
+          OLX-81331917|https://d4n0y8dshd77z.cloudfront.net/listings/81331917/lg/img-1795185025-563913ad7e54.jpg
+          OLX-80904912|https://d4n0y8dshd77z.cloudfront.net/listings/80904912/lg/img-1793808983-1ed205ac360a.jpg
+          LIST
+
+      - name: Commit the images
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ShopAPI/Resources/Images
+          if git diff --cached --quiet; then
+            echo "The images are already in the repository."
+            exit 0
+          fi
+          git commit -m "Add the product images to Resources/Images"
+          git push
